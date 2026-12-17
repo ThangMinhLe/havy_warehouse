@@ -7,13 +7,15 @@ import { SyncService } from "./lib/syncService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
+const IMG_DIR = path.join(__dirname, "IMG");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml"
+  ".svg": "image/svg+xml",
+  ".png": "image/png"
 };
 
 const syncService = new SyncService();
@@ -48,8 +50,14 @@ async function readJsonBody(req) {
 
 async function serveStatic(res, reqPath) {
   const relativePath = reqPath === "/" ? "index.html" : reqPath.replace(/^\/+/, "");
-  const safePath = path.normalize(path.join(PUBLIC_DIR, relativePath));
-  if (!safePath.startsWith(PUBLIC_DIR)) {
+  const baseDir = relativePath.startsWith("IMG/")
+    ? IMG_DIR
+    : PUBLIC_DIR;
+  const baseRelativePath = relativePath.startsWith("IMG/")
+    ? relativePath.slice("IMG/".length)
+    : relativePath;
+  const safePath = path.normalize(path.join(baseDir, baseRelativePath));
+  if (!safePath.startsWith(baseDir)) {
     res.writeHead(403);
     res.end("Forbidden");
     return;
