@@ -778,19 +778,15 @@ els.nextPageBtn.addEventListener("click", () => {
 
 els.exportCsvBtn.addEventListener("click", exportFilteredCsv);
 
-fetch("/api/report")
-  .then((r) => r.json())
-  .then(applyPayload);
-
-const events = new EventSource("/api/events");
-events.addEventListener("report", (ev) => {
-  applyPayload(JSON.parse(ev.data));
-});
-events.addEventListener("status", (ev) => {
-  const st = JSON.parse(ev.data);
-  if (state.payload) {
-    state.payload.isSyncing = st.isSyncing;
-    state.payload.lastAttemptAt = st.lastAttemptAt;
-    renderHeaderAndAlerts(state.payload);
+async function refreshReport() {
+  try {
+    const response = await fetch("/api/report", { cache: "no-store" });
+    if (!response.ok) return;
+    applyPayload(await response.json());
+  } catch {
+    // Keep the dashboard usable if the next refresh is temporarily unavailable.
   }
-});
+}
+
+refreshReport();
+setInterval(refreshReport, 15000);
