@@ -1,0 +1,11 @@
+{
+  "name": "havy-realtime-inventory-dashboard",
+  "version": "1.0.0",
+  "description": "Dashboard truc quan hoa va bao cao ton kho real-time tu Google Sheets bang Node.js",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  }
+}

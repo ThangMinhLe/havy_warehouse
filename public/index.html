@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Havy Sale Brand — Báo Cáo Tồn Kho Real-Time</title>
+  <script>
+    (() => {
+      const saved = localStorage.getItem("havy_theme");
+      const theme = saved === "light" || saved === "dark"
+        ? saved
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER RÕ RÀNG 2 TẦNG -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand-block">
+          <div class="brand-badge">HV</div>
+          <div class="brand-titles">
+            <h1>Havy Sale Brand</h1>
+            <p class="subtitle">Báo cáo tồn kho &amp; định giá Real-Time</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="themeToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Chuyển giao diện Sáng / Tối">Sáng</button>
+          <span id="syncBadge" class="status-pill status-cached">
+            <span class="dot"></span>
+            <span id="syncBadgeLabel">ĐANG KẾT NỐI</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="topbar-meta">
+        <div class="source-info">
+          <span class="info-chip">
+            <span class="info-label">File:</span>
+            <a id="sheetLink" href="#" target="_blank" rel="noopener noreferrer">09.2025_Havy_Sale Brand</a>
+          </span>
+          <span class="info-chip" id="lastSyncText">Đang khởi tạo...</span>
+        </div>
+
+        <div class="controls">
+          <label class="select-wrap" title="Chu kỳ tự động đồng bộ từ Google Sheets">
+            <span>Tự sync</span>
+            <select id="pollIntervalSelect">
+              <option value="10000">10s</option>
+              <option value="15000" selected>15s</option>
+              <option value="30000">30s</option>
+              <option value="60000">60s</option>
+              <option value="0">Tắt</option>
+            </select>
+          </label>
+
+          <button id="syncNowBtn" class="btn btn-primary">Đồng bộ ngay</button>
+          <button id="openConfigBtn" class="btn btn-ghost">Đổi link</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CẢNH BÁO SHARE LINK -->
+    <section id="shareNotice" class="alert-banner hidden">
+      <div class="alert-icon">!</div>
+      <div class="alert-body">
+        <strong>Chưa bật chia sẻ công khai Google Sheets</strong>
+        <p id="shareNoticeText">
+          Vào Google Sheets → <b>Chia sẻ</b> → <b>Bất kỳ ai có đường liên kết (Người xem)</b> rồi bấm <b>Đồng bộ ngay</b> để nhận dữ liệu trực tiếp. Hiện đang hiển thị dữ liệu snapshot gần nhất.
+        </p>
+      </div>
+    </section>
+
+    <!-- THANH TAB ĐIỀU HƯỚNG -->
+    <nav class="tab-nav" aria-label="Điều hướng báo cáo">
+      <button class="tab-btn active" data-tab="dashboard">
+        <span>Dashboard</span>
+      </button>
+      <button class="tab-btn" data-tab="products">
+        <span>Sản phẩm &amp; Kho</span>
+        <span class="tab-count" id="tabCountProducts">0</span>
+      </button>
+      <button class="tab-btn" data-tab="sheets">
+        <span>Theo Sheet</span>
+        <span class="tab-count" id="tabCountSheets">0</span>
+      </button>
+      <button class="tab-btn" data-tab="alerts">
+        <span>Cảnh báo &amp; Biến động</span>
+        <span class="tab-count warn" id="tabCountAlerts">0</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: DASHBOARD (CHÍNH) -->
+    <main id="tab-dashboard" class="tab-panel active">
+      <section class="kpi-grid">
+        <article class="kpi-card">
+          <div class="kpi-label">Tổng tồn kho</div>
+          <div class="kpi-value" id="kpiTotalStock">—</div>
+          <div class="kpi-sub" id="kpiStockBreakdown">SG: — | HN: — | BCA: —</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label">Giá trị tồn (Giá nhập)</div>
+          <div class="kpi-value accent-blue" id="kpiCostValue">—</div>
+          <div class="kpi-sub" id="kpiCostSub">—</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label">Giá trị tồn (Giá bán/Sale)</div>
+          <div class="kpi-value accent-emerald" id="kpiRetailValue">—</div>
+          <div class="kpi-sub" id="kpiProfitSub">LN gộp ước tính: —</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label">Tình trạng SKU</div>
+          <div class="kpi-value accent-amber" id="kpiSkus">—</div>
+          <div class="kpi-sub" id="kpiAlertSub">Hết: — | Tồn thấp: — | Lỗi: —</div>
+        </article>
+      </section>
+
+      <section class="charts-grid">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Phân bổ theo Kho (SG / HN / BCA)</h2>
+              <p class="panel-sub">Chạm vào từng kho để xem danh sách sản phẩm</p>
+            </div>
+          </div>
+          <div id="warehouseChart" class="warehouse-chart"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Top Thương hiệu (Brand)</h2>
+              <p class="panel-sub">Chạm vào Brand để lọc chi tiết</p>
+            </div>
+            <select id="brandMetricSelect" class="mini-select">
+              <option value="retailValue">Theo GT bán</option>
+              <option value="costValue">Theo GT nhập</option>
+              <option value="totalStock">Theo số lượng</option>
+            </select>
+          </div>
+          <div id="brandChart" class="bar-chart"></div>
+        </article>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Top SKU giá trị tồn kho cao nhất</h2>
+            <p class="panel-sub">5 sản phẩm chiếm giá trị tồn lớn nhất hiện tại</p>
+          </div>
+          <button id="goToProductsBtn" class="btn btn-ghost btn-sm">Xem tất cả →</button>
+        </div>
+        <div id="topValuePreview" class="preview-list"></div>
+      </section>
+    </main>
+
+    <!-- TAB 2: SẢN PHẨM & TỒN KHO -->
+    <main id="tab-products" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header wrap-header">
+          <div>
+            <h2>Danh sách Sản phẩm &amp; Định giá</h2>
+            <p class="panel-sub" id="tableCountText">Đang tải dữ liệu...</p>
+          </div>
+          <div class="header-actions">
+            <button id="toggleFiltersBtn" class="btn btn-ghost btn-sm mobile-only-btn">Bộ lọc</button>
+            <button id="exportCsvBtn" class="btn btn-ghost btn-sm">Xuất CSV</button>
+          </div>
+        </div>
+
+        <div class="search-row">
+          <input id="searchInput" type="search" placeholder="Tìm không dấu, nhiều từ (vd: am sieu toc do)..." />
+          <button id="resetFiltersBtn" class="btn btn-ghost btn-sm hidden">Xóa lọc</button>
+        </div>
+
+        <div id="filtersDrawer" class="filters-grid">
+          <select id="sheetFilter">
+            <option value="">Tất cả Sheet</option>
+          </select>
+          <select id="brandFilter">
+            <option value="">Tất cả Brand</option>
+          </select>
+          <select id="stockFilter">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="in_stock">Còn hàng (&gt; 0)</option>
+            <option value="sg">Có hàng Kho SG</option>
+            <option value="hn">Có hàng Kho HN</option>
+            <option value="other">Kho BCA &amp; khác</option>
+            <option value="low">Tồn thấp (1–2)</option>
+            <option value="out">Hết hàng (0)</option>
+            <option value="issue">Cảnh báo dữ liệu</option>
+          </select>
+          <select id="sortSelect">
+            <option value="retailValueDesc">GT Bán tồn giảm dần</option>
+            <option value="costValueDesc">GT Nhập tồn giảm dần</option>
+            <option value="stockDesc">Tổng tồn giảm dần</option>
+            <option value="marginDesc">Biên LN % giảm dần</option>
+            <option value="retailPriceDesc">Đơn giá bán giảm dần</option>
+          </select>
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="table-scroll desktop-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Sheet / Brand</th>
+                <th>SKU</th>
+                <th>Tên sản phẩm</th>
+                <th class="num">SG</th>
+                <th class="num">HN</th>
+                <th class="num">Khác</th>
+                <th class="num">Tổng</th>
+                <th class="num">Giá nhập</th>
+                <th class="num">Giá bán</th>
+                <th class="num">Giá sale</th>
+                <th class="num">Biên LN</th>
+                <th class="num">GT tồn (Bán)</th>
+              </tr>
+            </thead>
+            <tbody id="itemsTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Card List -->
+        <div id="itemsMobileList" class="mobile-cards-list"></div>
+
+        <div class="pagination">
+          <button id="prevPageBtn" class="btn btn-ghost btn-sm">← Trước</button>
+          <span id="pageInfo">Trang 1 / 1</span>
+          <button id="nextPageBtn" class="btn btn-ghost btn-sm">Sau →</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: THEO SHEET NGUỒN -->
+    <main id="tab-sheets" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Tổng hợp theo từng Sheet nguồn</h2>
+            <p class="panel-sub">Đã tự động gộp SKU trùng giữa tab tổng WUN và các tab con WUN_*. Chạm vào sheet để xem chi tiết.</p>
+          </div>
+        </div>
+
+        <div class="table-scroll desktop-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Trạng thái &amp; Sheet</th>
+                <th class="num">SKU</th>
+                <th class="num">Kho SG</th>
+                <th class="num">Kho HN</th>
+                <th class="num">BCA/Khác</th>
+                <th class="num">Tổng tồn</th>
+                <th class="num">GT Nhập</th>
+                <th class="num">GT Bán/Sale</th>
+                <th class="num">Cảnh báo</th>
+              </tr>
+            </thead>
+            <tbody id="sheetSummaryBody"></tbody>
+          </table>
+        </div>
+
+        <div id="sheetMobileCards" class="mobile-cards-list"></div>
+      </section>
+    </main>
+
+    <!-- TAB 4: CẢNH BÁO & BIẾN ĐỘNG -->
+    <main id="tab-alerts" class="tab-panel">
+      <section class="mid-grid">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Biến động Real-Time</h2>
+              <p class="panel-sub">Tự ghi nhận khi tồn kho hoặc giá thay đổi giữa các lần sync</p>
+            </div>
+          </div>
+          <ul id="changeFeed" class="change-feed">
+            <li class="empty-feed">Chưa có biến động mới trong phiên này.</li>
+          </ul>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header wrap-header">
+            <div>
+              <h2>Cảnh báo dữ liệu &amp; Tồn kho</h2>
+              <p class="panel-sub">Phát hiện lỗi công thức, giá sale bất thường, thiếu giá, hàng hết kho</p>
+            </div>
+            <select id="alertTypeFilter" class="mini-select">
+              <option value="price_anomaly">Giá sale &gt; Giá bán</option>
+              <option value="missing_price">Còn tồn nhưng thiếu giá</option>
+              <option value="formula_error">Lỗi công thức (#N/A, #REF!...)</option>
+              <option value="low_stock">Tồn kho thấp (1–2)</option>
+              <option value="out_of_stock">Đã hết hàng (0)</option>
+            </select>
+          </div>
+          <div id="alertsList" class="alerts-list"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="configModal" class="modal">
+    <form method="dialog" id="configForm" class="modal-card">
+      <h3>Cấu hình nguồn Google Sheets</h3>
+      <p class="panel-sub">Dán URL hoặc Spreadsheet ID của file Google Sheets đã bật chia sẻ "Ai có đường liên kết đều xem được".</p>
+      <label class="field">
+        <span>Link hoặc Spreadsheet ID</span>
+        <input id="spreadsheetUrlInput" type="text" required />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="cancelConfigBtn" class="btn btn-ghost">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu &amp; Đồng bộ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
